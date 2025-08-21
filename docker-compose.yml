@@ -1,0 +1,79 @@
+services:
+  # LocalStack initialization
+  localstack-init:
+    image: localstack/localstack:latest
+    depends_on:
+      - localstack
+    volumes:
+      - ./scripts:/scripts
+    networks:
+      - visionvault-network
+    entrypoint: /scripts/init-localstack.sh
+
+  # Main API service
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./:/app
+      - /app/node_modules
+    env_file:
+      - sample.env
+    environment:
+      - NODE_ENV=development
+      - AWS_ENDPOINT=http://localstack:4566
+    networks:
+      - visionvault-network
+    depends_on:
+      - postgres
+      - qdrant
+      - localstack-init
+    command: npm run dev
+
+  # Qdrant vector database
+  qdrant:
+    image: qdrant/qdrant:latest
+    ports:
+      - "6333:6333"
+    volumes:
+      - qdrant-storage:/qdrant/storage
+    networks:
+      - visionvault-network
+
+  # LocalStack for simulating AWS services
+  localstack:
+    image: localstack/localstack:latest
+    ports:
+      - "4566:4566"
+    environment:
+      - SERVICES=s3,dynamodb,bedrock,sqs
+    volumes:
+      - localstack-data:/var/lib/localstack
+    networks:
+      - visionvault-network
+
+  # Postgres database for asset metadata
+  postgres:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: visionvault
+      POSTGRES_PASSWORD: visionvault
+      POSTGRES_DB: visionvault
+    ports:
+      - "5432:5432"
+    networks:
+      - visionvault-network
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+
+networks:
+  visionvault-network:
+    driver: bridge
+
+volumes:
+  localstack-data:
+  qdrant-storage:
+  postgres-data:
